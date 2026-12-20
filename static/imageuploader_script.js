@@ -14,7 +14,7 @@ document.querySelector('#uploadForm').addEventListener('submit', async function 
     formData.append('image', fileInput.files[0]);
 
     try {
-        const response = await fetch('/upload', {
+        const response = await fetch('/image/upload', {
             method: 'POST',
             body: formData
         });
@@ -52,7 +52,7 @@ document.querySelectorAll('[data-delete-id]').forEach(button => {
         }
 
         try {
-            const response = await fetch(`/delete/${id}`, {
+            const response = await fetch(`/image/delete/${id}`, {
                 method: 'DELETE'
             });
             const data = await response.json();

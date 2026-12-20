@@ -24,9 +24,9 @@
             <div class="gallery">
                 {% for image in images %}
                 <article class="card" id="image-{{ image.id }}">
-                    <img src="{{ url_for('preview_image', id=image.id) }}"
+                    <img src="{{ url_for('static', filename='uploads/' + image.filename) }}"
                          alt="{{ image.filename }}" loading="lazy">
-                    <a href="{{ url_for('download_image', id=image.id) }}">Download</a>
+                    <a href="{{ url_for('static', filename='uploads/' + image.filename) }}">Download</a>
                     <button type="button" class="delete-button" data-delete-id="{{ image.id }}">
                         Delete
                     </button>

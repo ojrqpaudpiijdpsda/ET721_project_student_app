@@ -2,7 +2,7 @@ function addTask() {
     const input = document.getElementById("taskInput");
     const task = input.value.trim();
     if (task === "") return;
-    fetch("/add_task", {
+    fetch("/todo/add_task", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ task: task })
@@ -16,7 +16,7 @@ function addTask() {
 }
 
 function loadTasks() {
-    fetch("/get_tasks")
+    fetch("/todo/get_tasks")
         .then(response => response.json())
         .then(tasks => {
             const list = document.getElementById("taskList");
@@ -26,7 +26,7 @@ function loadTasks() {
 }
 
 function deleteTask(id) {
-    fetch("/delete_task", {
+    fetch("/todo/delete_task", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: id })
@@ -37,7 +37,7 @@ function deleteTask(id) {
 function updateTask(id, taskText) {
     const updatedTask = window.prompt("Update task:", taskText);
     if (!updatedTask || updatedTask.trim() === "") return;
-    fetch("/update_task", {
+    fetch("/todo/update_task", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: id, task: updatedTask.trim() })
