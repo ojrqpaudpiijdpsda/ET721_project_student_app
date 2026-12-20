@@ -7,18 +7,22 @@ function addTask() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ task: task })
     })
-    .then(() => {
+    .then(response => response.json())
+    .then(data => {
+        if (data.status !== "success") return;
         input.value = "";
         loadTasks();
     });
 }
 
-function createTaskElement(id, taskText) {
-    const list = document.getElementById("taskList");
-    const li = document.createElement("li");
-    li.textContent = taskText + " ";
-    li.classList.add("task-item");
-    list.appendChild(li);
+function loadTasks() {
+    fetch("/get_tasks")
+        .then(response => response.json())
+        .then(tasks => {
+            const list = document.getElementById("taskList");
+            list.innerHTML = "";
+            tasks.forEach(task => createTaskElement(task.id, task.task));
+        });
 }
 
 function deleteTask(id) {
@@ -30,15 +34,31 @@ function deleteTask(id) {
     .then(() => loadTasks());
 }
 
+function updateTask(id, taskText) {
+    const updatedTask = window.prompt("Update task:", taskText);
+    if (!updatedTask || updatedTask.trim() === "") return;
+    fetch("/update_task", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: id, task: updatedTask.trim() })
+    })
+    .then(() => loadTasks());
+}
+
 function createTaskElement(id, taskText) {
     const list = document.getElementById("taskList");
     const li = document.createElement("li");
     li.textContent = taskText + " ";
     li.classList.add("task-item");
-    const btn = document.createElement("button");
-    btn.innerHTML = "&#10060;";
-    btn.onclick = () => deleteTask(id);
-    btn.classList.add("btn-delete-item");
-    li.appendChild(btn);
+    const editButton = document.createElement("button");
+    editButton.textContent = "Edit";
+    editButton.onclick = () => updateTask(id, taskText);
+    li.appendChild(editButton);
+    const deleteButton = document.createElement("button");
+    deleteButton.textContent = "Delete";
+    deleteButton.onclick = () => deleteTask(id);
+    li.appendChild(deleteButton);
     list.appendChild(li);
 }
+
+document.addEventListener("DOMContentLoaded", loadTasks);

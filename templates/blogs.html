@@ -1,0 +1,14 @@
+{% extends 'base.html'%}
+{% block title %}All blogs{% endblock %}
+{% block msg %}Jiaxi Pang all blogs{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('blogsindex') }}">Write a blog</a></p>
+{% for blog in blogs %}
+<div class="blogseparator">
+    <h3>{{ blog[2] }}</h3>
+    <p><strong>By: {{ blog[1] }}</strong></p>
+    <p>{{ blog[3] }}</p>
+    <p><em>Posted on {{ blog[4] }}</em></p>
+</div>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Image Uploader</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='todo_style.css') }}">
+</head>
+<body>
+    <main>
+        <h1 class="title">Image Uploader</h1>
+
+        <form id="uploadForm" action="{{ url_for('upload_image') }}" method="post" enctype="multipart/form-data">
+            <label for="imageInput">Choose an image</label>
+            <input type="file" name="image" id="imageInput"
+                   accept=".png,.jpg,.jpeg,.gif,image/png,image/jpeg,image/gif" required>
+            <button type="submit" class="btnupload">Upload Image</button>
+        </form>
+
+        <p id="message" role="status" aria-live="polite"></p>
+
+        <section>
+            <h2 class="subtitle">Gallery</h2>
+            <div class="gallery">
+                {% for image in images %}
+                <article class="card" id="image-{{ image.id }}">
+                    <img src="{{ url_for('preview_image', id=image.id) }}"
+                         alt="{{ image.filename }}" loading="lazy">
+                    <a href="{{ url_for('download_image', id=image.id) }}">Download</a>
+                    <button type="button" class="delete-button" data-delete-id="{{ image.id }}">
+                        Delete
+                    </button>
+                </article>
+                {% else %}
+                <p>No images uploaded yet.</p>
+                {% endfor %}
+            </div>
+        </section>
+    </main>
+
+    <script src="{{ url_for('static', filename='imageuploader_script.js') }}"></script>
+</body>
+</html>

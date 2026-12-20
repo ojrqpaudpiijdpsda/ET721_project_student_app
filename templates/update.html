@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="{{ url_for('static', filename='todo_style.css') }}">
+    <title>Update item {{ item_id }}</title>
+</head>
+<body>
+    <h1 class="title">Jiaxi Pang</h1>
+    <div class="result">
+        <h1>Item Updated</h1>
+        <p>ID: {{ item_id }}</p>
+        <p>New Value: {{ item }}</p>
+        <a href="{{ url_for('home') }}">Back to home</a>
+    </div>
+</body>
+</html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="{{url_for('static', filename = 'style.css')}}">
+    <title>Update item {{item_id}}</title>
+</head>
+<body>
+    <h1 class="title">Jiaxi Pang</h1>
+
+    <div class="result">
+        <h1>Item Updated</h1>
+        <p>ID : {{item_id}}</p>
+        <p>New Value : {{item}}</p>
+        <a href="{{url_for('home')}}">Back to home</a>
+    </div>
+    
+</body>
+</html>

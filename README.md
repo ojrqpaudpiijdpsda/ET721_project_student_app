@@ -1,1 +1,2 @@
-# ET721_project_student_app
+# ET721 Project Student App
+

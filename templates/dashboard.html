@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block sitetitle %}Dashboard{% endblock %}
+{% block content %}
+<h1 class="title">Welcome, {{username}}</h1>
+<main class="main_container">
+    <p>Your learning space is ready. Choose a feature to get started:</p>
+    <ul>
+        <li><a href="{{ url_for('tasks') }}">Manage your tasks and due dates</a></li>
+        <li><a href="{{ url_for('blogs') }}">Write or read student blogs</a></li>
+        <li><a href="{{ url_for('notes') }}">Upload and organize image notes</a></li>
+    </ul>
+</main>
+{% endblock %}

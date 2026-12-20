@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block sitetitle %}Student Learning Hub{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='todo_style.css') }}">
+</head>
+<body>
+    <main class="maincontainer">
+        {% if current_username %}
+        <nav aria-label="Main navigation">
+            <a href="{{ url_for('dashboard') }}">Dashboard</a> |
+            <a href="{{ url_for('tasks') }}">Tasks</a> |
+            <a href="{{ url_for('blogs') }}">Blogs</a> |
+            <a href="{{ url_for('notes') }}">Notes</a>
+            <form method="post" action="{{ url_for('logout') }}" style="display:inline">
+                <button type="submit">Log out</button>
+            </form>
+        </nav>
+        {% endif %}
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                {% for message in messages %}
+                    <p class="flash_message">{{ message }}</p>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+        {% block content %} {% endblock %}
+    </main>
+    {% block scripts %}{% endblock %}
+</body>
+</html>
