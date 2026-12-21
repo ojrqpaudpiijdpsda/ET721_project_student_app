@@ -2,13 +2,15 @@
 
 # STRUCTURE
 
-The structure of the project is a static folder, a templates folder, and the app.py
+The project has a static folder, a templates folder, and `app.py`. The Flask app uses blueprints for authentication, tasks, the blog, and image uploads.
 
 The static folder holds the javascript scripts for all the actions you can do, as well as the css file which is the style of the app
 
 The Templates folder, holds all the as the folder states, the templates for all the apps, so every route you see the template from those html files, every html file is connected to the css so every page should have the same style
 
-app.py holds all the routes and connections, so when you run it, itll connect first to the home route, which is the start, in there you can click on the different functions and itll show the templates, it will then send the data back to the javascript scripts from the static folder into the database, which then saves your data into the datbase so the next time you log in, itll all be there.
+`app.py` holds the routes and database connections. The home route sends visitors to sign in or create an account. Once signed in, the dashboard links to the task list, student blog, and image library. Those feature routes require an active login. Tasks and uploaded images are scoped to the signed-in account; blog posts are shared with the community.
+
+The app runs at `http://127.0.0.1:5000`; its route groups are `/auth/`, `/todo/`, `/blog/`, and `/image/`. Set a private `SECRET_KEY` environment variable before deploying outside a local development environment.
 
 # SET UP
 
@@ -49,7 +51,7 @@ source virtual/bin/activate
 ## 3. Install Python packages
 
 ```bash
-python -m pip install flask flask-sqlalchemy mysql-connector-python
+python -m pip install flask mysql-connector-python
 ```
 
 ## 4. Start MySQL
@@ -136,36 +138,66 @@ CREATE TABLE IF NOT EXISTS blog (
 USE todo_db;
 CREATE TABLE IF NOT EXISTS tasks (
     id INT AUTO_INCREMENT PRIMARY KEY,
-    task VARCHAR(255) NOT NULL
+    task VARCHAR(255) NOT NULL,
+    user_id INT NOT NULL,
+    INDEX idx_tasks_user_id (user_id)
 );
 
 USE image_app;
 CREATE TABLE IF NOT EXISTS images (
     id INT AUTO_INCREMENT PRIMARY KEY,
     filename VARCHAR(255) NOT NULL,
-    uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    user_id INT NOT NULL,
+    INDEX idx_images_user_id (user_id)
 );
 EXIT;
 ```
 
+The login code accepts either `userid` (the schema above) or `id` as the auth table's integer primary-key column, so existing installations using `id` do not need to rename it.
+
+For an existing installation, add nullable ownership columns to preserve existing rows:
+
+```sql
+ALTER TABLE todo_db.tasks ADD COLUMN user_id INT NULL;
+ALTER TABLE image_app.images ADD COLUMN user_id INT NULL;
+CREATE INDEX idx_tasks_user_id ON todo_db.tasks (user_id);
+CREATE INDEX idx_images_user_id ON image_app.images (user_id);
+```
+
+Rows with no `user_id` are legacy data and are not shown to users; assign them to the correct account only if their ownership is known. Back up existing uploaded files before moving them from `static/uploads` into `instance/uploads`. New uploads are stored outside the public static directory.
+
 ## 6. Optional environment variables
 
-The app includes defaults for the included MySQL setup. Override values only when needed:
+The app includes defaults for the local MySQL setup. Override values only when needed. Generate and retain a private `SECRET_KEY` for deployments that need sessions to survive process restarts:
 
 ```bash
+export SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
 export DB_HOST=127.0.0.1
 export DB_USER=flaskuser
 export DB_PASSWORD=password123
 export DB_NAME=flask_auth
-export SECRET_KEY=change-this-secret-key
+
+export BLOG_DB_HOST=127.0.0.1
+export BLOG_DB_USER=flaskuser
+export BLOG_DB_PASSWORD=password123
+export BLOG_DB_NAME=blogDB
+
+export TODO_DB_HOST=127.0.0.1
+export TODO_DB_USER=flaskuser
+export TODO_DB_PASSWORD=password123
+export TODO_DB_NAME=todo_db
 
 export IMAGE_DB_HOST=127.0.0.1
 export IMAGE_DB_USER=flaskuser
 export IMAGE_DB_PASSWORD=password123
 export IMAGE_DB_NAME=image_app
 
+export SESSION_COOKIE_SECURE=0
 export FLASK_DEBUG=0
 ```
+
+Set `SESSION_COOKIE_SECURE=1` when serving the app over HTTPS.
 
 ## 7. Run the app
 

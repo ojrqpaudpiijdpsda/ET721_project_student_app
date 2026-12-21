@@ -1,30 +1,55 @@
-# ============================================================
-# blogapp.py
-# ============================================================
-
-from flask import Flask, render_template, redirect, url_for, request
-from flask_sqlalchemy import SQLAlchemy
+import os
+import uuid
+from functools import wraps
+from urllib.parse import urlsplit
 
 import mysql.connector
+from flask import (
+    Blueprint,
+    Flask,
+    flash,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    send_from_directory,
+    session,
+    url_for,
+)
+from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.utils import secure_filename
 
-blog_app = Flask(__name__)
+app = Flask(__name__)
+app.config["SECRET_KEY"] = os.getenv("SECRET_KEY") or os.urandom(32)
+app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = os.getenv("SESSION_COOKIE_SECURE", "0") == "1"
+
+blog_bp = Blueprint("blog", __name__)
+auth_bp = Blueprint("auth", __name__)
+todo_bp = Blueprint("todo", __name__)
+image_bp = Blueprint("image", __name__)
 
 # database connection
+blog_db_config = {
+    "host": os.getenv("BLOG_DB_HOST", os.getenv("DB_HOST", "127.0.0.1")),
+    "user": os.getenv("BLOG_DB_USER", os.getenv("DB_USER", "flaskuser")),
+    "password": os.getenv("BLOG_DB_PASSWORD", os.getenv("DB_PASSWORD", "password123")),
+    "database": os.getenv("BLOG_DB_NAME", "blogDB"),
+}
+
+
 def get_blog_db_connection():
-    return mysql.connector.connect(
-        host = "127.0.0.1",
-        user = 'flaskuser',
-        password = 'password123',
-        database = "blogDB"
-    )
+    return mysql.connector.connect(**blog_db_config)
 
 
-@blog_app.route('/')
+@blog_bp.route('/')
 def blog_index():
     return render_template('blogsindex.html')
 
 # Display blogs
-@blog_app.route('/blogs')
+@blog_bp.route('/blogs')
 def blogs():
     try:
         connection = get_blog_db_connection()
@@ -40,56 +65,50 @@ def blogs():
         finally:
             connection.close()
     except mysql.connector.Error:
+        app.logger.exception("Blog database query failed")
         return "Database unavailable", 503
 
     return render_template('blogs.html', blogs = data)
 
-@blog_app.route('/add_blog', methods =['GET', 'POST'])
+@blog_bp.route('/add_blog', methods=['POST'])
 def add_blog():
-    username = request.form['username']
-    email = request.form['email']
-    title = request.form['title']
-    content = request.form['content']
+    title = request.form.get('title', '').strip()
+    content = request.form.get('content', '').strip()
+    if not title or not content:
+        flash("A post title and message are required.")
+        return redirect("/blog/")
 
-    connection = get_blog_db_connection()
+    try:
+        connection = get_blog_db_connection()
+    except mysql.connector.Error:
+        app.logger.exception("Blog database unavailable")
+        flash("The blog is temporarily unavailable.")
+        return redirect("/blog/")
     try:
         cursor = connection.cursor()
         try:
-            # insert into table users
-            cursor.execute("INSERT INTO users(username, email) VALUES(%s, %s)", (username,email))
-            
-            connection.commit()
-
-            # store the id of the last row that was inserted into the database
+            cursor.execute(
+                "INSERT INTO users(username, email) VALUES(%s, %s) "
+                "ON DUPLICATE KEY UPDATE userid = LAST_INSERT_ID(userid)",
+                (session["username"], session["email"]),
+            )
             user_id = cursor.lastrowid
-
-            # insert data into table blog
             cursor.execute("INSERT INTO blog(user_id, title, content) VALUES(%s, %s, %s)", (user_id, title, content))
             connection.commit()
+        except mysql.connector.Error:
+            connection.rollback()
+            app.logger.exception("Blog post creation failed")
+            flash("Your post could not be published. Please try again.")
+            return redirect("/blog/")
         finally:
             cursor.close()
     finally:
         connection.close()
 
 
-    return redirect(url_for('blogs'))
+    return redirect(url_for('blog.blogs'))
 
-# ============================================================
-# loginapp.py
-# ============================================================
-
-import os
-from functools import wraps
-
-import mysql.connector
-from flask import Flask, flash, redirect, render_template, request, session, url_for
-from werkzeug.security import check_password_hash, generate_password_hash
-
-login_app = Flask(__name__)
-
-login_app.secret_key = os.getenv("SECRET_KEY", "dev_secret_key")
-
-db_config = {
+auth_db_config = {
     "host": os.getenv("DB_HOST", "127.0.0.1"),
     "user": os.getenv("DB_USER", "flaskuser"),
     "password": os.getenv("DB_PASSWORD", "password123"),
@@ -98,61 +117,87 @@ db_config = {
 
 
 def get_login_db_connection():
-    return mysql.connector.connect(**db_config)
+    return mysql.connector.connect(**auth_db_config)
 
 
-@login_app.route('/')
+@auth_bp.route('/')
 def home():
-    return redirect(url_for('login'))
+    return redirect(url_for('auth.login'))
 
 
-@login_app.route('/login', methods = ['GET', 'POST'])
+@auth_bp.route('/login', methods = ['GET', 'POST'])
 def login():
     if request.method == 'POST':
         email = request.form.get("email", "").strip()
         password = request.form.get("password", "")
         if not email or not password:
             flash("Email and password are required.")
-            return render_template("login.html")
+            return render_template("login.html", next=request.args.get("next", ""))
 
         try:
             conn = get_login_db_connection()
         except mysql.connector.Error:
+            app.logger.exception("Authentication database unavailable")
             flash("Database unavailable. Please try again later.")
-            return render_template("login.html")
+            return render_template("login.html", next=request.args.get("next", ""))
 
-        cursor = conn.cursor(dictionary=True)
+        cursor = None
         try:
+            cursor = conn.cursor(dictionary=True)
             cursor.execute("SELECT * FROM users WHERE email = %s", (email,))
             user = cursor.fetchone()
             if user and check_password_hash(user["password"], password):
+                user_id = user.get("userid", user.get("id"))
+                if not isinstance(user_id, int) or user_id < 1:
+                    app.logger.error("Auth user table needs an integer userid or id column")
+                    flash("Account data is unavailable. Please contact the administrator.")
+                    return render_template("login.html", next=request.args.get("next", "")), 503
+
+                session.clear()
                 session["username"] = user["username"]
-                return redirect(url_for("dashboard"))
+                session["email"] = user["email"]
+                session["userid"] = user_id
+                next_url = request.form.get("next") or request.args.get("next", "")
+                parsed_next_url = urlsplit(next_url)
+                if (
+                    next_url.startswith("/")
+                    and not next_url.startswith("//")
+                    and not parsed_next_url.netloc
+                    and not parsed_next_url.scheme
+                    and "\\" not in next_url
+                ):
+                    return redirect(next_url)
+                return redirect(url_for("auth.dashboard"))
 
             flash("Invalid email or password.")
+        except mysql.connector.Error:
+            app.logger.exception("Authentication query failed")
+            flash("Database unavailable. Please try again later.")
+            return render_template("login.html", next=request.args.get("next", "")), 503
         finally:
-            cursor.close()
+            if cursor is not None:
+                cursor.close()
             conn.close()
 
-    return render_template("login.html")
+    return render_template("login.html", next=request.args.get("next", ""))
 
 
 def login_required(view):
     @wraps(view)
     def wrapped_view(*args, **kwargs):
-        if "username" not in session:
-            return redirect(url_for("login"))
+        if not session.get("userid"):
+            return redirect(url_for("auth.login"))
         return view(*args, **kwargs)
 
     return wrapped_view
 
 
-@login_app.route('/dashboard')
+@auth_bp.route('/dashboard')
 @login_required
 def dashboard():
     return render_template("dashboard.html", username=session["username"])
 
-@login_app.route('/signup', methods = ['GET', 'POST'])
+@auth_bp.route('/signup', methods = ['GET', 'POST'])
 def signup():
     if request.method == 'POST':
         username = request.form.get("username", "").strip()
@@ -161,160 +206,187 @@ def signup():
 
         if not username or not email or len(password) < 6:
             flash("Username, email, and a 6-character password are required.")
-            return render_template("signup.html")
+            return render_template("signup.html", next=request.args.get("next", ""))
 
         hashed_password = generate_password_hash(password)
 
         try:
             conn = get_login_db_connection()
         except mysql.connector.Error:
+            app.logger.exception("Authentication database unavailable")
             flash("Database unavailable. Please try again later.")
-            return render_template("signup.html")
+            return render_template("signup.html", next=request.args.get("next", ""))
 
-        cursor = conn.cursor()
-
+        cursor = None
         try:
+            cursor = conn.cursor()
             cursor.execute("INSERT INTO users (username, email, password) VALUES (%s, %s, %s)", (username, email, hashed_password))
             conn.commit()
             flash("Account created successfully!")
-            return redirect(url_for('login'))
+            return redirect(url_for('auth.login', next=request.form.get("next", "")))
         except mysql.connector.Error:
+            app.logger.exception("Account creation failed")
             flash("Error creating account.")
             conn.rollback()
         finally:
-            cursor.close()
+            if cursor is not None:
+                cursor.close()
             conn.close()
-    return render_template('signup.html')
+    return render_template('signup.html', next=request.args.get("next", ""))
 
-@login_app.route('/logout')
+@auth_bp.route('/logout', methods=['POST'])
 def logout():
     session.clear()
-    return redirect(url_for('login'))
-
-# ============================================================
-# todoapp.py
-# ============================================================
-
-from flask import Flask, render_template,request, jsonify
-import mysql.connector
+    return redirect(url_for('auth.login'))
 
 
-
-todo_app = Flask(__name__)
-
-todo_app.config['MYSQL_HOST'] = 'localhost'
-todo_app.config['MYSQL_USER'] = 'flaskuser'
-todo_app.config['MYSQL_PASSWORD'] = 'password123'
-todo_app.config['MYSQL_DB'] = 'todo_db'
+todo_db_config = {
+    "host": os.getenv("TODO_DB_HOST", os.getenv("DB_HOST", "127.0.0.1")),
+    "user": os.getenv("TODO_DB_USER", os.getenv("DB_USER", "flaskuser")),
+    "password": os.getenv("TODO_DB_PASSWORD", os.getenv("DB_PASSWORD", "password123")),
+    "database": os.getenv("TODO_DB_NAME", "todo_db"),
+}
 
 def get_todo_db_connection():
-    return mysql.connector.connect(
-        host = todo_app.config['MYSQL_HOST'],
-        user = todo_app.config['MYSQL_USER'],
-        password = todo_app.config['MYSQL_PASSWORD'],
-        database = todo_app.config['MYSQL_DB'],
-    )
+    return mysql.connector.connect(**todo_db_config)
 
-@todo_app.route('/')
+@todo_bp.route('/')
 def todo_index():
     return render_template('todoindex.html')
 
 # -------------------------
 # Get All Tasks
 # -------------------------
-@todo_app.route("/get_tasks", methods=["GET"])
+@todo_bp.route("/get_tasks", methods=["GET"])
 def get_tasks():
+    connection = None
+    cursor = None
     try:
         connection = get_todo_db_connection()
-        try:
-            with connection.cursor(dictionary=True) as cursor:
-                cursor.execute("SELECT * FROM tasks")
-                tasks = cursor.fetchall()
-            return jsonify(tasks)
-        finally:
+        cursor = connection.cursor(dictionary=True)
+        cursor.execute(
+            "SELECT id, task FROM tasks WHERE user_id = %s ORDER BY id",
+            (session["userid"],),
+        )
+        return jsonify(cursor.fetchall())
+    except mysql.connector.Error:
+        app.logger.exception("Task database query failed")
+        return jsonify({"error": "Tasks are temporarily unavailable"}), 503
+    finally:
+        if cursor is not None:
+            cursor.close()
+        if connection is not None:
             connection.close()
-    except mysql.connector.Error as e:
-        return jsonify({"error": str(e)}), 503
 
 # -------------------------
 # Add New Task
 # -------------------------
-@todo_app.route("/add_task", methods=["POST"])
+@todo_bp.route("/add_task", methods=["POST"])
 def add_task():
-    data = request.get_json()
-    task = data.get("task")
-    if task:
-        try:
-            connection = get_todo_db_connection()
-            try:
-                cursor = connection.cursor()
-                cursor.execute( "INSERT INTO tasks (task) VALUES (%s)", (task,))
-                connection.commit()
-                cursor.close()
-                return jsonify({"status": "success"})
-            finally:
-                connection.close()
-        except mysql.connector.Error as e:
-            return jsonify({"error": str(e)}), 503
-    return jsonify({"status": "error"})
+    data = request.get_json(silent=True)
+    task = data.get("task") if isinstance(data, dict) else None
+    if not isinstance(task, str) or not task.strip() or len(task.strip()) > 255:
+        return jsonify({"error": "Task must be between 1 and 255 characters"}), 400
 
-@todo_app.route("/delete_task", methods=["POST"])
-def delete_task():
-    data = request.get_json()
-    task_id = data.get("id")
+    connection = None
+    cursor = None
     try:
         connection = get_todo_db_connection()
-        try:
-            cursor = connection.cursor()
-            cursor.execute(
-                "DELETE FROM tasks WHERE id = %s",
-                (task_id,)
-            )
-            connection.commit()
+        cursor = connection.cursor()
+        cursor.execute(
+            "INSERT INTO tasks (task, user_id) VALUES (%s, %s)",
+            (task.strip(), session["userid"]),
+        )
+        connection.commit()
+        return jsonify({"status": "success"}), 201
+    except mysql.connector.Error:
+        if connection is not None:
+            connection.rollback()
+        app.logger.exception("Task creation failed")
+        return jsonify({"error": "Unable to save the task"}), 503
+    finally:
+        if cursor is not None:
             cursor.close()
-            return jsonify({"status": "deleted"})
-        finally:
+        if connection is not None:
             connection.close()
-    except mysql.connector.Error as e:
-        return jsonify({"error": str(e)}), 503
 
-@todo_app.route("/update_task", methods=["PUT"])
-def update_task():
-    data = request.get_json()
-    task_id = data.get("id")
-    task = data.get("task")
-    if task:
+@todo_bp.route("/delete_task", methods=["POST"])
+def delete_task():
+    data = request.get_json(silent=True)
+    task_id = data.get("id") if isinstance(data, dict) else None
+    if not isinstance(task_id, int) or isinstance(task_id, bool) or task_id < 1:
+        return jsonify({"error": "A valid task id is required"}), 400
+
+    connection = None
+    cursor = None
+    try:
         connection = get_todo_db_connection()
-        try:
-            cursor = connection.cursor()
-            cursor.execute(
-                "UPDATE tasks SET task = %s WHERE id = %s",
-                (task, task_id)
-            )
-            connection.commit()
+        cursor = connection.cursor()
+        cursor.execute(
+            "DELETE FROM tasks WHERE id = %s AND user_id = %s",
+            (task_id, session["userid"]),
+        )
+        if cursor.rowcount == 0:
+            return jsonify({"error": "Task not found"}), 404
+        connection.commit()
+        return jsonify({"status": "deleted"})
+    except mysql.connector.Error:
+        if connection is not None:
+            connection.rollback()
+        app.logger.exception("Task deletion failed")
+        return jsonify({"error": "Unable to delete the task"}), 503
+    finally:
+        if cursor is not None:
             cursor.close()
-            return jsonify({"status": "success"})
-        finally:
+        if connection is not None:
             connection.close()
-    return jsonify({"status": "error"})
+
+@todo_bp.route("/update_task", methods=["PUT"])
+def update_task():
+    data = request.get_json(silent=True)
+    task_id = data.get("id") if isinstance(data, dict) else None
+    task = data.get("task") if isinstance(data, dict) else None
+    if not isinstance(task_id, int) or isinstance(task_id, bool) or task_id < 1:
+        return jsonify({"error": "A valid task id is required"}), 400
+    if not isinstance(task, str) or not task.strip() or len(task.strip()) > 255:
+        return jsonify({"error": "Task must be between 1 and 255 characters"}), 400
+
+    connection = None
+    cursor = None
+    try:
+        connection = get_todo_db_connection()
+        cursor = connection.cursor()
+        cursor.execute(
+            "SELECT id FROM tasks WHERE id = %s AND user_id = %s",
+            (task_id, session["userid"]),
+        )
+        if cursor.fetchone() is None:
+            return jsonify({"error": "Task not found"}), 404
+        cursor.execute(
+            "UPDATE tasks SET task = %s WHERE id = %s AND user_id = %s",
+            (task.strip(), task_id, session["userid"]),
+        )
+        connection.commit()
+        return jsonify({"status": "success"})
+    except mysql.connector.Error:
+        if connection is not None:
+            connection.rollback()
+        app.logger.exception("Task update failed")
+        return jsonify({"error": "Unable to update the task"}), 503
+    finally:
+        if cursor is not None:
+            cursor.close()
+        if connection is not None:
+            connection.close()
 
 
-# ============================================================
-# imageuploaderapp.py
-# ============================================================
-
-import os
-import uuid
-from flask import Flask, render_template, request, jsonify
-import mysql.connector
-from werkzeug.utils import secure_filename
-
-image_app = Flask(__name__)
-image_app.config['UPLOAD_FOLDER'] = os.path.join(image_app.root_path, 'static', 'uploads')
-image_app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
-os.makedirs(image_app.config['UPLOAD_FOLDER'], exist_ok=True)
-allowed_extensions = {'png','jpg','jpeg','gif'}
-db_config = {
+app.config["UPLOAD_FOLDER"] = os.getenv(
+    "UPLOAD_FOLDER",
+    os.path.join(app.instance_path, "uploads"),
+)
+os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
+allowed_extensions = {"png", "jpg", "jpeg", "gif"}
+image_db_config = {
     'host': os.getenv('IMAGE_DB_HOST', os.getenv('DB_HOST', '127.0.0.1')),
     'user': os.getenv('IMAGE_DB_USER', os.getenv('DB_USER', 'flaskuser')),
     'password': os.getenv('IMAGE_DB_PASSWORD', os.getenv('DB_PASSWORD', 'password123')),
@@ -322,35 +394,7 @@ db_config = {
 }
 
 def get_image_db_connection():
-    return mysql.connector.connect(**db_config)
-
-def ensure_image_table():
-    server_config = db_config.copy()
-    database_name = server_config.pop('database')
-
-    try:
-        connection = mysql.connector.connect(**server_config)
-    except mysql.connector.Error:
-        connection = mysql.connector.connect(**{**server_config, 'database': database_name})
-
-    try:
-        cursor = connection.cursor()
-        try:
-            cursor.execute("CREATE DATABASE IF NOT EXISTS `%s`" % database_name.replace('`', ''))
-            connection.commit()
-            cursor.execute("USE `%s`" % database_name.replace('`', ''))
-            cursor.execute("""
-                CREATE TABLE IF NOT EXISTS images (
-                    id INT AUTO_INCREMENT PRIMARY KEY,
-                    filename VARCHAR(255) NOT NULL,
-                    uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-                )
-            """)
-            connection.commit()
-        finally:
-            cursor.close()
-    finally:
-        connection.close()
+    return mysql.connector.connect(**image_db_config)
 
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.',1)[1].lower() in allowed_extensions
@@ -364,26 +408,29 @@ def valid_image_signature(file):
     gif = signature.startswith((b'GIF87a', b'GIF89a'))
     return png or jpg or gif
 
-@image_app.route('/')
+@image_bp.route('/')
 def image_index():
+    conn = None
+    cursor = None
     try:
-        ensure_image_table()
         conn = get_image_db_connection()
-        try:
-            cursor = conn.cursor(dictionary=True)
-            try:
-                cursor.execute('select * from images order by uploaded_at desc')
-                images = cursor.fetchall()
-            finally:
-                cursor.close()
-        finally:
-            conn.close()
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute(
+            'SELECT id, filename, uploaded_at FROM images WHERE user_id = %s ORDER BY uploaded_at DESC',
+            (session["userid"],),
+        )
+        images = cursor.fetchall()
     except mysql.connector.Error:
-        return "Database unavailable", 503
-
+        app.logger.exception("Image library query failed")
+        return "Image library is temporarily unavailable", 503
+    finally:
+        if cursor is not None:
+            cursor.close()
+        if conn is not None:
+            conn.close()
     return render_template('imgupaloderindex.html', images = images)
 
-@image_app.route('/upload', methods=['POST'])
+@image_bp.route('/upload', methods=['POST'])
 def upload_image():
     if 'image' not in request.files:
         return jsonify({'error': 'No file found'}), 400
@@ -403,60 +450,74 @@ def upload_image():
     original_name = secure_filename(file.filename)
     stem = os.path.splitext(original_name)[0] or 'image'
     filename = f'{stem}-{uuid.uuid4().hex}.{extension}'
-    filepath = os.path.join(image_app.config['UPLOAD_FOLDER'], filename)
+    filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
 
     try:
-        ensure_image_table()
         conn = get_image_db_connection()
-    except mysql.connector.Error as e:
-        image_app.logger.exception('Image database unavailable')
+    except mysql.connector.Error:
+        app.logger.exception('Image database unavailable')
         return jsonify({'error': 'Database unavailable'}), 503
 
     cursor = None
     try:
         cursor = conn.cursor()
         file.save(filepath)
-        cursor.execute('INSERT INTO images(filename) values(%s)', (filename,))
+        cursor.execute(
+            'INSERT INTO images(filename, user_id) VALUES(%s, %s)',
+            (filename, session["userid"]),
+        )
         conn.commit()
         return jsonify({'message' : 'Image uploaded successfully'})
-    except Exception:
+    except (OSError, mysql.connector.Error):
         if os.path.exists(filepath):
-            os.remove(filepath)
+            try:
+                os.remove(filepath)
+            except OSError:
+                app.logger.exception('Failed to remove incomplete image upload')
         conn.rollback()
-        image_app.logger.exception('Image upload failed')
+        app.logger.exception('Image upload failed')
         return jsonify({'error': 'Image upload failed'}), 500
     finally:
         if cursor is not None:
             cursor.close()
         conn.close()
 
-@image_app.route('/delete/<int:id>', methods=['DELETE'])
+@image_bp.route('/delete/<int:id>', methods=['DELETE'])
 def delete_image(id):
     try:
-        ensure_image_table()
         conn = get_image_db_connection()
     except mysql.connector.Error:
-        image_app.logger.exception('Image database unavailable')
+        app.logger.exception('Image database unavailable')
         return jsonify({'error': 'Database unavailable'}), 503
 
     cursor = None
     try:
         cursor = conn.cursor(dictionary=True)
-        cursor.execute('SELECT filename FROM images WHERE id = %s', (id,))
+        cursor.execute(
+            'SELECT filename FROM images WHERE id = %s AND user_id = %s',
+            (id, session["userid"]),
+        )
         image = cursor.fetchone()
 
         if image is None:
             return jsonify({'error': 'Image not found'}), 404
 
-        cursor.execute('DELETE FROM images WHERE id = %s', (id,))
+        cursor.execute(
+            'DELETE FROM images WHERE id = %s AND user_id = %s',
+            (id, session["userid"]),
+        )
         conn.commit()
 
-        filepath = os.path.join(image_app.config['UPLOAD_FOLDER'], image['filename'])
+        filepath = os.path.join(app.config['UPLOAD_FOLDER'], image['filename'])
         if os.path.exists(filepath):
-            os.remove(filepath)
-    except Exception:
+            try:
+                os.remove(filepath)
+            except OSError:
+                app.logger.exception('Image record deleted but file cleanup failed')
+                return jsonify({'error': 'Image was removed from the library, but its file could not be deleted'}), 500
+    except (OSError, mysql.connector.Error):
         conn.rollback()
-        image_app.logger.exception('Image deletion failed')
+        app.logger.exception('Image deletion failed')
         return jsonify({'error': 'Image deletion failed'}), 500
     finally:
         if cursor is not None:
@@ -465,50 +526,71 @@ def delete_image(id):
 
     return jsonify({'message': 'Image deleted successfully'})
 
-@image_app.errorhandler(413)
+
+@image_bp.route('/file/<int:image_id>')
+def uploaded_image(image_id):
+    conn = None
+    cursor = None
+    try:
+        conn = get_image_db_connection()
+        cursor = conn.cursor()
+        cursor.execute(
+            'SELECT filename FROM images WHERE id = %s AND user_id = %s',
+            (image_id, session["userid"]),
+        )
+        image = cursor.fetchone()
+    except mysql.connector.Error:
+        app.logger.exception("Image lookup failed")
+        return jsonify({"error": "Image is temporarily unavailable"}), 503
+    finally:
+        if cursor is not None:
+            cursor.close()
+        if conn is not None:
+            conn.close()
+
+    if image is None:
+        return jsonify({"error": "Image not found"}), 404
+    return send_from_directory(app.config["UPLOAD_FOLDER"], image[0])
+
+@app.errorhandler(413)
 def request_too_large(error):
     return jsonify({'error': 'Image exceeds the 16 MB upload limit'}), 413
 
-from werkzeug.middleware.dispatcher import DispatcherMiddleware
-from werkzeug.serving import run_simple
+@app.before_request
+def require_authenticated_user():
+    if request.blueprint not in {"blog", "todo", "image"}:
+        return None
+    if session.get("username") and session.get("userid"):
+        return None
 
-fallback_app = Flask(__name__)
-app = DispatcherMiddleware(fallback_app, {
-    '/blog': blog_app,
-    '/auth': login_app,
-    '/todo': todo_app,
-    '/image': image_app,
-})
+    api_endpoints = {
+        "todo.get_tasks",
+        "todo.add_task",
+        "todo.delete_task",
+        "todo.update_task",
+        "image.upload_image",
+        "image.delete_image",
+    }
+    if request.endpoint in api_endpoints:
+        return jsonify({"error": "Authentication required"}), 401
 
-@fallback_app.route('/')
+    requested_path = request.full_path.removesuffix("?")
+    return redirect(url_for("auth.login", next=requested_path))
+
+
+@app.route('/')
 def home():
-    return """
-    <!DOCTYPE html>
-    <html lang="en">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Student Learning Hub</title>
-        <link rel="stylesheet" href="/static/todo_style.css">
-    </head>
-    <body>
-        <main class="main_container">
-            <h1 class="title">Student Learning Hub</h1>
-            <ul>
-                <li><a href='/auth/login'>Login</a></li>
-                <li><a href='/todo/'>Todo</a></li>
-                <li><a href='/blog/'>Blog</a></li>
-                <li><a href='/image/'>Image uploader</a></li>
-            </ul>
-        </main>
-    </body>
-    </html>
-    """
+    return redirect(url_for("auth.login"))
 
-if __name__ =='__main__':
-    run_simple(
-        '127.0.0.1',
-        5000,
-        app,
-        use_reloader=os.getenv('FLASK_DEBUG', '0') == '1'
+
+app.register_blueprint(auth_bp, url_prefix="/auth")
+app.register_blueprint(todo_bp, url_prefix="/todo")
+app.register_blueprint(blog_bp, url_prefix="/blog")
+app.register_blueprint(image_bp, url_prefix="/image")
+
+if __name__ == "__main__":
+    app.run(
+        host="127.0.0.1",
+        port=5000,
+        debug=os.getenv("FLASK_DEBUG", "0") == "1",
     )

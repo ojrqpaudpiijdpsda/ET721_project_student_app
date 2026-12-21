@@ -1,13 +1,25 @@
-{% extends 'base.html'%}
-{% block title %}My blog{% endblock %}
-{% block msg %}Isaam Shah blog{% endblock %}
+{% extends 'base.html' %}
+{% block sitetitle %}Write a post &middot; StudySpace{% endblock %}
 {% block content %}
-<h2 class="subtitle">Create a Blog</h2>
-<form method="POST" action="/blog/add_blog">
-    <input type="text" name="username" placeholder="Type username..." required>
-    <input type="email" name="email" placeholder="Type your email..." required>
-    <input type="text" name="title" placeholder="What is the Blog Title...?" required>
-    <textarea name="content" placeholder="Write your blog..." required></textarea>
-    <button type="submit">Submit</button>
-</form>
+<main class="page-content tool-page editor-page">
+    <header class="page-heading">
+        <p class="eyebrow">SHARE YOUR IDEAS</p>
+        <h1>Write a post</h1>
+        <p>What have you been learning, making, or thinking about?</p>
+    </header>
+    <form class="editor-panel" method="POST" action="/blog/add_blog">
+        <label for="blog-username">Your name</label>
+        <input id="blog-username" type="text" name="username" placeholder="Your name" required>
+        <label for="blog-email">Email address</label>
+        <input id="blog-email" type="email" name="email" placeholder="you@example.com" required>
+        <label for="blog-title">Post title</label>
+        <input id="blog-title" type="text" name="title" placeholder="Give your post a title" required>
+        <label for="blog-content">Your post</label>
+        <textarea id="blog-content" name="content" placeholder="Start writing..." required></textarea>
+        <div class="editor-actions">
+            <a href="/blog/blogs">Cancel</a>
+            <button type="submit">Publish post <span aria-hidden="true">&rarr;</span></button>
+        </div>
+    </form>
+</main>
 {% endblock %}

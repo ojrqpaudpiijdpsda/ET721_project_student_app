@@ -1,23 +1,41 @@
 {% extends 'base.html' %}
-{% block sitetitle %}User Login {% endblock %}
+{% block sitetitle %}Log in &middot; StudySpace{% endblock %}
 
 {% block content %}
-<h1 class="title">User Login</h1>
-<form method="post" class="login_form">
-    <section class="form_section">
-        <input type="email" name="email" placeholder="Type email ... " required/>
+<main class="auth-layout">
+    <section class="auth-welcome">
+        <a class="brand brand-light" href="/auth/login">
+            <span class="brand-mark">S</span>
+            <span>StudySpace</span>
+        </a>
+        <div class="welcome-copy">
+            <p class="eyebrow">YOUR STUDENT SPACE</p>
+            <h1>Make room for what matters.</h1>
+            <p>Keep your tasks moving, share ideas, and collect inspiration - all in one calm place.</p>
+        </div>
+        <div class="welcome-note">
+            <span class="note-icon" aria-hidden="true">&#10022;</span>
+            <span>A little progress, every day.</span>
+        </div>
     </section>
 
-    <section class="form_section">
-        <input type="password" name="password" placeholder="Enter password ... " required/>
+    <section class="auth-panel">
+        <div class="auth-heading">
+            <p class="eyebrow">WELCOME BACK</p>
+            <h2>Sign in to your account</h2>
+            <p>Pick up right where you left off.</p>
+        </div>
+        <form method="post" class="auth-form">
+            <input type="hidden" name="next" value="{{ next }}">
+            <label for="email">Email address</label>
+            <input id="email" type="email" name="email" placeholder="you@example.com" autocomplete="email" required>
+
+            <label for="password">Password</label>
+            <input id="password" type="password" name="password" placeholder="Enter your password" autocomplete="current-password" required>
+
+            <button type="submit" class="auth-submit">Sign in <span aria-hidden="true">&rarr;</span></button>
+        </form>
+        <p class="auth-switch">New to StudySpace? <a href="{{ url_for('auth.signup', next=next) }}">Create an account</a></p>
     </section>
-
-    <button type='submit' class='btn_login'>Log-in</button>
-</form>
-
-<div class="signup_div">
-    <p>Don't have an account?
-        <a href="{{url_for('signup')}}">Sign-up</a>
-    </p>
-</div>
+</main>
 {% endblock %}

@@ -1,30 +1,44 @@
 {% extends 'base.html' %}
-{% block sitetitle %}Sign-up {% endblock %}
+{% block sitetitle %}Create account &middot; StudySpace{% endblock %}
 
 {% block content %}
-<h1 class="title">New User Sign-up</h1>
-<form method="post" class="signup_form" onsubmit="return validatePassword()">
-    <section class="form_section">
-        <input type="text" name="username" placeholder="Enter username ... " required>
+<main class="auth-layout">
+    <section class="auth-welcome">
+        <a class="brand brand-light" href="/auth/login">
+            <span class="brand-mark">S</span>
+            <span>StudySpace</span>
+        </a>
+        <div class="welcome-copy">
+            <p class="eyebrow">A BETTER WAY TO LEARN</p>
+            <h1>Your ideas deserve a home.</h1>
+            <p>Build your own space to plan, create, and share what you're learning.</p>
+        </div>
+        <div class="welcome-note">
+            <span class="note-icon" aria-hidden="true">&#10022;</span>
+            <span>Start simple. Grow from there.</span>
+        </div>
     </section>
 
-    <section class="form_section">
-        <input type="email" name="email" placeholder="Enter email... " required/>
+    <section class="auth-panel">
+        <div class="auth-heading">
+            <p class="eyebrow">GET STARTED</p>
+            <h2>Create your account</h2>
+            <p>It only takes a moment to get set up.</p>
+        </div>
+        <form method="post" class="auth-form">
+            <input type="hidden" name="next" value="{{ next }}">
+            <label for="username">Your name</label>
+            <input id="username" type="text" name="username" placeholder="How should we call you?" autocomplete="username" required>
+
+            <label for="email">Email address</label>
+            <input id="email" type="email" name="email" placeholder="you@example.com" autocomplete="email" required>
+
+            <label for="password">Create a password</label>
+            <input id="password" type="password" name="password" placeholder="At least 6 characters" minlength="6" autocomplete="new-password" required>
+
+            <button type="submit" class="auth-submit">Create account <span aria-hidden="true">&rarr;</span></button>
+        </form>
+        <p class="auth-switch">Already have an account? <a href="{{ url_for('auth.login', next=next) }}">Sign in</a></p>
     </section>
-
-    <section class="form_section">
-        <input type="password" name="password" placeholder="Enter password... " minlength="6" required/>
-    </section>
-
-    <button type="submit" class="btn_signup">Sign Up</button>
-</form>
-
-<div class="signup_div">
-    <p>Already have an account?
-        <a href="{{url_for('login')}}">Login</a>
-    </p>
-</div>
-{% endblock %}
-{% block scripts %}
-<script src="{{ url_for('static', filename='login_script.js') }}"></script>
+</main>
 {% endblock %}

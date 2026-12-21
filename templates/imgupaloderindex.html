@@ -1,43 +1,56 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Image Uploader</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='todo_style.css') }}">
-</head>
-<body>
-    <main>
-        <h1 class="title">Image Uploader</h1>
+{% extends 'base.html' %}
+{% block sitetitle %}Image library &middot; StudySpace{% endblock %}
+{% block content %}
+<main class="page-content tool-page">
+    <header class="page-heading">
+        <p class="eyebrow">SAVE INSPIRATION</p>
+        <h1>Image library</h1>
+        <p>Keep the images you want to come back to, all in one place.</p>
+    </header>
 
-        <form id="uploadForm" action="{{ url_for('upload_image') }}" method="post" enctype="multipart/form-data">
-            <label for="imageInput">Choose an image</label>
-            <input type="file" name="image" id="imageInput"
-                   accept=".png,.jpg,.jpeg,.gif,image/png,image/jpeg,image/gif" required>
-            <button type="submit" class="btnupload">Upload Image</button>
-        </form>
-
-        <p id="message" role="status" aria-live="polite"></p>
-
-        <section>
-            <h2 class="subtitle">Gallery</h2>
-            <div class="gallery">
-                {% for image in images %}
-                <article class="card" id="image-{{ image.id }}">
-                    <img src="{{ url_for('static', filename='uploads/' + image.filename) }}"
-                         alt="{{ image.filename }}" loading="lazy">
-                    <a href="{{ url_for('static', filename='uploads/' + image.filename) }}">Download</a>
-                    <button type="button" class="delete-button" data-delete-id="{{ image.id }}">
-                        Delete
-                    </button>
-                </article>
-                {% else %}
-                <p>No images uploaded yet.</p>
-                {% endfor %}
+    <section class="upload-panel">
+        <form id="uploadForm" action="{{ url_for('image.upload_image') }}" method="post" enctype="multipart/form-data">
+            <label for="imageInput">Choose an image to add</label>
+            <div class="upload-controls">
+                <input type="file" name="image" id="imageInput"
+                       accept=".png,.jpg,.jpeg,.gif,image/png,image/jpeg,image/gif" required>
+                <button type="submit" class="btnupload">Upload image <span aria-hidden="true">&uarr;</span></button>
             </div>
-        </section>
-    </main>
+            <p class="input-hint">PNG, JPG, or GIF &middot; Up to 16 MB</p>
+        </form>
+    </section>
 
-    <script src="{{ url_for('static', filename='imageuploader_script.js') }}"></script>
-</body>
-</html>
+    <p id="message" class="upload-message" role="status" aria-live="polite"></p>
+
+    <section class="gallery-section">
+        <div class="section-heading">
+            <div>
+                <p class="eyebrow">YOUR COLLECTION</p>
+                <h2>Saved images</h2>
+            </div>
+            <span class="collection-count">{{ images|length }} images</span>
+        </div>
+        <div class="gallery">
+            {% for image in images %}
+            <article class="card" id="image-{{ image.id }}">
+                <img src="{{ url_for('image.uploaded_image', image_id=image.id) }}"
+                     alt="{{ image.filename }}" loading="lazy">
+                <div class="image-card-footer">
+                    <a href="{{ url_for('image.uploaded_image', image_id=image.id) }}">View full image</a>
+                    <button type="button" class="delete-button" data-delete-id="{{ image.id }}">Delete</button>
+                </div>
+            </article>
+            {% else %}
+            <div class="empty-state">
+                <span class="empty-icon" aria-hidden="true">&#9638;</span>
+                <h3>Your collection is ready</h3>
+                <p>Upload an image above and it will appear here.</p>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+</main>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='imageuploader_script.js') }}"></script>
+{% endblock %}

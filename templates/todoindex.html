@@ -1,19 +1,23 @@
-<!DOCTYPE html>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Flask To-Do App</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='todo_style.css') }}">
-</head>
-<body>
-<main class="maincontainer">
-    <h1 class="title">To-Do List by Jiaxi Pang</h1>
-    <input type="text" id="taskInput" placeholder="Enter a task">
-    <button class="btnaddtask" onclick="addTask()">Add Task</button>
-    <ul id="taskList"></ul>
+{% extends 'base.html' %}
+{% block sitetitle %}My list &middot; StudySpace{% endblock %}
+{% block content %}
+<main class="page-content tool-page">
+    <header class="page-heading">
+        <p class="eyebrow">STAY ON TRACK</p>
+        <h1>My list</h1>
+        <p>One step at a time. Add a task and make today count.</p>
+    </header>
+    <section class="task-panel" aria-label="Task list">
+        <label class="sr-only" for="taskInput">New task</label>
+        <div class="task-entry">
+            <input type="text" id="taskInput" placeholder="What needs to get done?">
+            <button class="btnaddtask" onclick="addTask()">Add task <span aria-hidden="true">+</span></button>
+        </div>
+        <p id="taskMessage" class="upload-message" role="status" aria-live="polite"></p>
+        <ul id="taskList"></ul>
+    </section>
 </main>
+{% endblock %}
+{% block scripts %}
 <script defer src="{{ url_for('static', filename='todo_script.js') }}"></script>
-</body>
-</html>
+{% endblock %}

@@ -1,13 +1,35 @@
 {% extends 'base.html' %}
-{% block sitetitle %}Dashboard{% endblock %}
+{% block sitetitle %}Your workspace &middot; StudySpace{% endblock %}
 {% block content %}
-<h1 class="title">Welcome, {{username}}</h1>
-<main class="main_container">
-    <p>Your learning space is ready. Choose a feature to get started:</p>
-    <ul>
-        <li><a href="{{ url_for('tasks') }}">Manage your tasks and due dates</a></li>
-        <li><a href="{{ url_for('blogs') }}">Write or read student blogs</a></li>
-        <li><a href="{{ url_for('notes') }}">Upload and organize image notes</a></li>
-    </ul>
+<main class="page-content dashboard-page">
+    <section class="dashboard-welcome">
+        <p class="eyebrow">YOUR WORKSPACE</p>
+        <h1>Good to see you, {{ username }}.</h1>
+        <p>What would you like to work on today?</p>
+    </section>
+
+    <section class="feature-grid" aria-label="Your tools">
+        <a class="feature-card feature-tasks" href="/todo/">
+            <span class="feature-icon" aria-hidden="true">&#10003;</span>
+            <span class="feature-kicker">STAY ON TRACK</span>
+            <h2>My list</h2>
+            <p>Make a plan, check things off, and keep moving forward.</p>
+            <span class="feature-link">Open my list <span aria-hidden="true">&rarr;</span></span>
+        </a>
+        <a class="feature-card feature-blog" href="/blog/blogs">
+            <span class="feature-icon" aria-hidden="true">&#9998;</span>
+            <span class="feature-kicker">SHARE YOUR IDEAS</span>
+            <h2>Student blog</h2>
+            <p>Read the community or publish a thought of your own.</p>
+            <span class="feature-link">Visit the blog <span aria-hidden="true">&rarr;</span></span>
+        </a>
+        <a class="feature-card feature-images" href="/image/">
+            <span class="feature-icon" aria-hidden="true">&#9638;</span>
+            <span class="feature-kicker">SAVE INSPIRATION</span>
+            <h2>Image library</h2>
+            <p>Upload and revisit the images that spark new ideas.</p>
+            <span class="feature-link">Open image library <span aria-hidden="true">&rarr;</span></span>
+        </a>
+    </section>
 </main>
 {% endblock %}

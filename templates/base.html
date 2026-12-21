@@ -3,31 +3,42 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block sitetitle %}Student Learning Hub{% endblock %}</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='todo_style.css') }}">
+    <title>{% block sitetitle %}StudySpace{% endblock %}</title>
+    <link rel="stylesheet" href="/static/todo_style.css">
 </head>
 <body>
-    <main class="maincontainer">
-        {% if current_username %}
-        <nav aria-label="Main navigation">
-            <a href="{{ url_for('dashboard') }}">Dashboard</a> |
-            <a href="{{ url_for('tasks') }}">Tasks</a> |
-            <a href="{{ url_for('blogs') }}">Blogs</a> |
-            <a href="{{ url_for('notes') }}">Notes</a>
-            <form method="post" action="{{ url_for('logout') }}" style="display:inline">
-                <button type="submit">Log out</button>
-            </form>
-        </nav>
+    <div class="app-shell">
+        {% if session.get('username') %}
+        <header class="topbar">
+            <a class="brand" href="/auth/dashboard" aria-label="StudySpace dashboard">
+                <span class="brand-mark">S</span>
+                <span>StudySpace</span>
+            </a>
+            <nav class="main-nav" aria-label="Main navigation">
+                <a href="/auth/dashboard">Home</a>
+                <a href="/todo/">My list</a>
+                <a href="/blog/blogs">Community</a>
+                <a href="/image/">Image library</a>
+            </nav>
+            <div class="account-menu">
+                <span class="welcome-user">Hi, {{ session.get('username') }}</span>
+                <form method="post" action="/auth/logout">
+                    <button class="logout-button" type="submit">Log out</button>
+                </form>
+            </div>
+        </header>
         {% endif %}
         {% with messages = get_flashed_messages() %}
             {% if messages %}
-                {% for message in messages %}
-                    <p class="flash_message">{{ message }}</p>
-                {% endfor %}
+                <div class="flash-stack" role="status">
+                    {% for message in messages %}
+                        <p class="flash_message">{{ message }}</p>
+                    {% endfor %}
+                </div>
             {% endif %}
         {% endwith %}
-        {% block content %} {% endblock %}
-    </main>
+        {% block content %}{% endblock %}
+    </div>
     {% block scripts %}{% endblock %}
 </body>
 </html>
