@@ -12,6 +12,35 @@ The Templates folder, holds all the as the folder states, the templates for all 
 
 The app runs at `http://127.0.0.1:5000`; its route groups are `/auth/`, `/todo/`, `/blog/`, and `/image/`. Set a private `SECRET_KEY` environment variable before deploying outside a local development environment.
 
+# FILES
+
+## Static files
+
+The `static` folder contains browser-side code and stylesheets.
+
+- `todo_style.css` - Main application stylesheet. It defines the shared layout, navigation, authentication screens, dashboard cards, task list, blog editor and post list, image library, and responsive styles.
+- `todo_script.js` - Handles task operations: loading the current user's tasks, adding tasks, editing tasks, deleting tasks, and displaying success or error messages.
+- `imageuploader_script.js` - Handles image uploads and deletions with JavaScript `fetch()` requests. It validates the selected file, sends it to the image routes, reloads after a successful upload, and removes a deleted image card.
+- `login_script.js` - Checks that a password entered in a login form is at least six characters long.
+- `app_script.js` - Legacy JavaScript for the earlier item CRUD demo. It creates, loads, updates, and deletes items by calling `/items` API endpoints.
+
+## Templates
+
+The `templates` folder contains Jinja HTML templates rendered by Flask.
+
+- `base.html` - Main layout used by the current StudySpace pages. It loads `todo_style.css`, displays the signed-in navigation and logout form, shows flashed messages, and provides content and script blocks for child templates.
+- `dashboard.html` - Signed-in dashboard that welcomes the user and links to the task list, student blog, and image library.
+- `login.html` - Sign-in page with email and password fields and a link to account creation.
+- `signup.html` - Account-registration page with name, email, and password fields and a link back to sign-in.
+- `todoindex.html` - Task-list page with a task input, add button, task status message, and container for the tasks rendered by `todo_script.js`.
+- `blogs.html` - Community blog page that lists posts and provides an empty state when no posts exist.
+- `blogsindex.html` - Blog-post editor with name, email, title, and content fields.
+- `imgupaloderindex.html` - Image library page with the upload form, image gallery, full-image links, and delete controls. It loads `imageuploader_script.js`.
+- `appindex.html` - Legacy item-creation and item-management demo page that loads `app_script.js`.
+- `delete.html` - Legacy result page shown after an item is deleted, including the deleted item ID and values.
+- `update.html` - Legacy result page shown after an item is updated, including the item ID and new value.
+- `error.html` - Legacy generic error page that displays a server-provided error message.
+
 # SET UP
 
 ## Requirements
